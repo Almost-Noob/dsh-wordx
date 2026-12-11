@@ -1,4 +1,4 @@
-# Build / cache
+﻿# Build / cache
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -14,7 +14,4 @@ tests/out/
 .idea/
 Thumbs.db
 desktop.ini
-
-# Branch-only PDF verification dependency
-engine/_vendor/
 
