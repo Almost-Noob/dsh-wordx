@@ -85,3 +85,17 @@ From the DSH Web UI: **Plugins → Add plugin → local directory** and pick thi
 ## License
 
 MIT. Vendored `pypdf` is BSD-3-Clause; see `engine/_vendor/pypdf/LICENSE`. See [LICENSE](LICENSE) for this project.
+
+## Install from GitHub / npm
+
+Once the repository is public it can be installed straight from GitHub (no npm registry needed):
+
+- In the Plugins page choose "Add plugin" and enter `github:Almost-Noob/dsh-wordx`, or
+- use the `plugin_manager` tool with `action: install_bundle` and `target: "github:Almost-Noob/dsh-wordx"`.
+
+The package is also prepared for the npm registry: `package.json` has a `dsh.bundle.patch`
+manifest, `files`, and `publishConfig.access: "public"`. After `npm login`, publish with
+`npm publish`, then users can install `dsh-wordx` (or `@scope/dsh-wordx`) through the same
+plugin manager / Plugins page. If the npm name is taken, publish under your npm scope.
+
+Word Forge is not affiliated with or endorsed by Microsoft or DeepSeek.

@@ -15,3 +15,5 @@ tests/out/
 Thumbs.db
 desktop.ini
 
+
+examples/*.pdf
