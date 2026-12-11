@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="word_engine")
     parser.add_argument(
         "command",
-        choices=["create", "read", "edit", "export", "preview", "doctor"],
+        choices=["create", "read", "edit", "export", "preview", "verify", "doctor"],
         help="engine operation",
     )
     args = parser.parse_args(argv)
@@ -107,6 +107,10 @@ def main(argv: list[str] | None = None) -> int:
             from render import preview_command
 
             result = preview_command(request)
+        elif args.command == "verify":
+            from pdf_verify import verify_pdf
+
+            result = verify_pdf(request)
         else:  # pragma: no cover - argparse already restricts the choices
             raise EngineError(f"unknown command {args.command}", "BAD_COMMAND")
         emit(result)
