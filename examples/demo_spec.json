@@ -1,0 +1,97 @@
+{
+  "theme": "chinese-report",
+  "properties": {
+    "title": "Word Forge 能力演示",
+    "author": "DeepSeek Harness",
+    "subject": "插件验收",
+    "keywords": "Word, DSH, 排版"
+  },
+  "footer": {
+    "text": "第 {page} 页 共 {pages} 页",
+    "align": "center",
+    "size": 9,
+    "color": "#808080"
+  },
+  "blocks": [
+    {"type": "spacer", "points": 72},
+    {"type": "title", "text": "Word Forge 能力演示"},
+    {"type": "subtitle", "text": "DeepSeek Harness · Word 文档生成、读取、修改与排版核验"},
+    {"type": "paragraph", "text": "本文档由 wordx_create 工具生成，并经过 Word 渲染的 PDF 与逐页截图核验。", "format": {"align": "center", "spaceAfter": 24}},
+    {"type": "pageBreak"},
+    {"type": "toc", "title": "目录", "levels": "1-2"},
+    {"type": "pageBreak"},
+    {"type": "heading", "level": 1, "text": "一、文字与字体"},
+    {"type": "paragraph", "text": "正文默认使用宋体小四、1.5 倍行距、首行缩进两字符。行内支持 **加粗**、*斜体*、***加粗斜体***、~~删除线~~、`等宽代码` 与 [超链接](https://github.com)。"},
+    {
+      "type": "paragraph",
+      "runs": [
+        {"text": "独立控制：", "bold": true},
+        {"text": "红色二号字", "color": "#C00000", "size": "22pt"},
+        {"text": "、蓝色加粗", "bold": true, "color": "#1F4E79"},
+        {"text": "、楷体小三", "font": {"latin": "Times New Roman", "eastAsia": "楷体"}, "size": "15pt"},
+        {"text": "、上标 x"},
+        {"text": "2", "superscript": true},
+        {"text": " 与下标 H"},
+        {"text": "2", "subscript": true},
+        {"text": "O。"}
+      ]
+    },
+    {"type": "heading", "level": 2, "text": "1.1 段落与列表"},
+    {"type": "paragraph", "text": "两端对齐、1.5 倍行距、段后 6 磅，用于验证段落的排版控制。", "format": {"align": "justify", "lineSpacing": 1.5, "spaceAfter": 6}},
+    {"type": "list", "ordered": false, "items": ["无序列表项一", "**加粗**的无序列表项二", {"text": "二级列表项", "level": 2}]},
+    {"type": "list", "ordered": true, "items": ["有序步骤一", "有序步骤二", "有序步骤三"]},
+    {"type": "heading", "level": 1, "text": "二、表格与图片"},
+    {"type": "paragraph", "text": "下表验证表头底纹、隔行变色、纵向合并与列宽控制。"},
+    {
+      "type": "table",
+      "header": true,
+      "zebra": true,
+      "caption": "表 1 能力矩阵",
+      "columns": [{"width": 3.2}, {"width": 4.3}, {"width": 4.3}, {"width": 5.2}],
+      "rows": [
+        ["能力", "工具", "控制范围", "说明"],
+        ["文字", "wordx_create / edit", "字体、字号、颜色、上下标", "**行内 Markdown**"],
+        ["排版", "format 对象", "对齐、行距、缩进、边框", "支持首行缩进字符"],
+        ["表格", "table block", "合并、底纹、边框、列宽", {"text": "跨两行", "rowspan": 2}],
+        ["公式", "formula block", "LaTeX / MathML / OMML", ""],
+        ["图片", "image block", {"text": "宽高、题注、对齐（合并展示）", "colspan": 2}]
+      ]
+    },
+    {"type": "image", "path": "examples/assets/architecture.png", "width": 14, "caption": "图 1 Word Forge 架构", "align": "center"},
+    {"type": "heading", "level": 1, "text": "三、公式"},
+    {"type": "paragraph", "text": "公式支持常用 LaTeX 子集，可自动编号并右对齐。"},
+    {"type": "formula", "latex": "\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", "number": "3-1"},
+    {"type": "formula", "latex": "\\sum_{i=1}^{n} i^2 = \\frac{n(n+1)(2n+1)}{6}", "number": "3-2"},
+    {"type": "formula", "latex": "f(x) = \\begin{cases} x^2 & x \\geq 0 \\\\ -x & x < 0 \\end{cases}", "number": "3-3"},
+    {"type": "formula", "latex": "\\int_{0}^{\\infty} e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}", "number": "3-4"},
+    {"type": "formula", "latex": "A = \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}, \\quad \\det(A) = ad - bc", "number": "3-5"},
+    {"type": "image", "path": "examples/assets/coverage.png", "width": 13, "caption": "图 2 能力覆盖示意", "align": "center"},
+    {"type": "heading", "level": 1, "text": "四、页面与核验"},
+    {"type": "paragraph", "text": "页脚包含 PAGE / NUMPAGES 域；目录与页码在 Word 打开或预览导出时自动更新。"},
+    {"type": "paragraph", "text": "排版核验按以下顺序进行，发现偏差后回到编辑步骤修正："},
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        "wordx_create 生成规格化文档（主题 / 页面 / 样式 / 内容块）",
+        "wordx_preview 调用 Word 导出 PDF 并刷新目录与页码",
+        "对返回的每页 PNG 调用 read_image 检查字体、间距、分页、表格与公式",
+        "用 wordx_edit 修正文字/格式/结构，再次预览确认"
+      ]
+    },
+    {"type": "hr", "size": 6, "color": "#8EA9DB"},
+    {"type": "section", "page": {"orientation": "landscape", "margins": {"top": 2.2, "right": 2.2, "bottom": 2.2, "left": 2.2}}},
+    {"type": "heading", "level": 1, "text": "五、横向页与分节"},
+    {"type": "paragraph", "text": "本页为横向 A4，用于容纳宽表格；页眉页脚与页码沿用上一节设置。"},
+    {
+      "type": "table",
+      "header": true,
+      "columns": [{"width": 6}, {"width": 6}, {"width": 6}, {"width": 7}],
+      "rows": [
+        ["字段", "类型", "说明", "示例"],
+        ["排版控制", "format", "段落级排版", "justify / 1.5 倍行距"],
+        ["渲染核验", "wordx_preview", "Word → PDF → PNG", "逐页截图 + read_image 确认"]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="Word Forge">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1F3864"/>
+      <stop offset="1" stop-color="#2E75B6"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EAF1FB"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="92" height="92" rx="20" fill="url(#bg)"/>
+  <rect x="20" y="14" width="56" height="68" rx="6" fill="url(#page)" stroke="#C9D8F0" stroke-width="1.5"/>
+  <rect x="28" y="24" width="28" height="6" rx="3" fill="#1F3864"/>
+  <rect x="28" y="36" width="40" height="4" rx="2" fill="#8EA9DB"/>
+  <rect x="28" y="44" width="40" height="4" rx="2" fill="#8EA9DB"/>
+  <rect x="28" y="52" width="30" height="4" rx="2" fill="#8EA9DB"/>
+  <text x="48" y="76" text-anchor="middle" font-family="Cambria Math, Georgia, serif" font-size="22" font-style="italic" fill="#2E75B6">∑</text>
+  <path d="M64 63 l7 7 -4.5 4.5 -7 -7 z" fill="#F2C14E"/>
+  <path d="M66.5 60.5 l7 7" stroke="#B8860B" stroke-width="2" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,29 @@
+{
+  "name": "dsh-wordx",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Word Forge for DeepSeek Harness: author, read, and edit .docx with precise typography, see the result as PDF and page screenshots.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "engine",
+    "skill",
+    "docs",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "license": "MIT"
+}

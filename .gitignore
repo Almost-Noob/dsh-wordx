@@ -1,0 +1,16 @@
+# Build / cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local probe and scratch output
+.probe/
+.dsh-acl/
+tests/out/
+.wordx-preview/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

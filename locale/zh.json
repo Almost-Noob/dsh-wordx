@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Word 工坊",
+    "description": "用精确的字体、字号、标题大纲、排版、公式、表格与图片能力生成、读取和修改 Word 文档，并通过 Word 渲染的 PDF 和逐页截图核对真实排版效果。",
+    "detail": "docs/DETAIL.md"
+  }
+}

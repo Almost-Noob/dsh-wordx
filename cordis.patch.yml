@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-wordx
+      name: dsh-wordx
+      config: {}
