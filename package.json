@@ -1,6 +1,6 @@
 {
   "name": "dsh-wordx",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "type": "module",
   "description": "Word Forge for DeepSeek Harness: author, read, edit and verify .docx documents with precise typography, equations, tables and images; PDF/page-screenshot layout checks plus direct PDF text and geometry verification.",
   "exports": {

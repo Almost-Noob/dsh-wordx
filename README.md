@@ -153,3 +153,20 @@ $env:PYTHONUTF8 = "1"
 MIT。第三方组件与许可证见 `THIRD_PARTY_NOTICES.md`；本项目与 Microsoft、DeepSeek 无隶属或背书关系。
 
 English documentation: [README.md](README.md)
+## DSH Plugin listing / 收录声明
+
+This project authorizes DSH Plugin (https://dsh-plugin.org/) to list this repository and display plugin information on that site.
+
+本项目授权 DSH Plugin（https://dsh-plugin.org/）收录本仓库，并在该站展示插件信息。
+
+Install from npm:
+
+```powershell
+dsh plugin --profile web add dsh-wordx
+```
+
+Install from source:
+
+```powershell
+dsh plugin --profile web add github:Almost-Noob/dsh-wordx
+```
