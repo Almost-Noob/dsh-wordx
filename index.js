@@ -311,11 +311,22 @@ function buildVerifySummary(result) {
   if (checks.pageSizes) {
     checkLines.push(`section page sizes ${checks.pageSizes.ok ? 'OK' : 'MISMATCH'}`)
   }
+  if (checks.layout) {
+    const geometry = checks.layout.summary || {}
+    const issueCount = Array.isArray(checks.layout.issues) ? checks.layout.issues.length : 0
+    checkLines.push(
+      `layout geometry ${checks.layout.ok ? 'OK' : 'FAILED'} (tables detected ${geometry.tablesDetected ?? '?'}, `
+      + `images ${geometry.imagesDetected ?? '?'}, ${issueCount} issue(s))`,
+    )
+  }
   if (checkLines.length > 0) lines.push(`Checks: ${checkLines.join('; ')}`)
   const problems = []
   if (checks.expect?.missing?.length) problems.push(`expected text missing: ${compactList(checks.expect.missing)}`)
   if (checks.docxText?.missing?.length) problems.push(`DOCX text missing: ${compactList(checks.docxText.missing)}`)
   if (checks.toc?.mismatches?.length) problems.push(`TOC mismatches: ${compactList(checks.toc.mismatches)}`)
+  if (Array.isArray(checks.layout?.issues) && checks.layout.issues.length > 0) {
+    problems.push(`layout issues: ${compactList(checks.layout.issues.map(issue => `[${issue.severity}] p${issue.page} ${issue.kind}: ${issue.detail}`), 6)}`)
+  }
   if (problems.length > 0) lines.push(...problems)
   const token = result.tokenEstimate
   if (token?.pdfText) {
@@ -326,7 +337,7 @@ function buildVerifySummary(result) {
       + `${screen[1] ? `, ≈${screen[1].tokensAllPages} @${screen[1].widthPx}px` : ''}.`,
     )
   }
-  lines.push('Note: this check verifies content and structure (page count/sizes, text, fonts, TOC numbers, stale PDF); it cannot judge visual layout. Use wordx_preview + read_image for that.')
+  lines.push('Note: text + geometry checks are the primary layout gate. Use wordx_preview + read_image only for what geometry cannot judge: colours, glyph shapes, formula rendering, image content and overall visual quality.')
   return lines.join('\n')
 }
 
@@ -400,6 +411,8 @@ const VERIFY_PARAMETERS = {
   expectPageCount: { type: 'integer', description: 'Assert the total PDF page count.' },
   includeText: { type: 'boolean', description: 'Include per-page text previews; default true. Set false for a checks-only result.' },
   maxCharsPerPage: { type: 'integer', description: 'Text preview characters per page; default 800.' },
+  layout: { type: 'boolean', description: 'Run geometry analysis (margins, alignment, line gaps, overflow, overlap, table grids, image boxes) together with text checks; default true. This is the primary layout gate.' },
+  layoutTolerancePt: { type: 'number', description: 'Geometry tolerance in PDF points for margin/overflow checks; default 3.' },
 }
 
 /**
@@ -494,8 +507,8 @@ export function apply(ctx, config) {
 
   ctx.tools.register({
     name: `${TOOL_PREFIX}verify_pdf`,
-    description: 'Verify an exported PDF directly without rasterizing it: page count, page sizes/orientation, per-page text, fonts and images, expected strings, TOC page numbers against the DOCX outline, DOCX text coverage (detects a stale PDF) and section page-size consistency. '
-      + 'Details can be limited to selected pages while cross-checks stay whole-document. Costs far fewer tokens than screenshots, but checks content/structure only — use wordx_preview + read_image for visual layout.',
+    description: 'Verify an exported PDF directly without rasterizing it. Runs text checks (page count, text coverage, expected strings, TOC page numbers, stale PDF) and geometry checks (body margins, alignment, line gaps, text overlap/overflow, table grids, image boxes) together by default. '
+      + 'Details can be limited to selected pages while cross-checks stay whole-document. Geometry+text is the primary layout gate; use screenshots only for what geometry cannot see (colours, glyph rendering, formula appearance, image content).',
     parameters: { type: 'object', additionalProperties: false, properties: VERIFY_PARAMETERS, required: ['path'] },
     output: { schema: { type: 'string' }, render: (_args, value) => textResult(value) },
     async execute(args, exec) {

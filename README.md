@@ -11,7 +11,7 @@ Word Forge gives DeepSeek Harness precise, code-level control over Microsoft Wor
 | `wordx_edit` | Apply ordered edits: set/replace text, paragraph and run formatting, insert blocks, delete, table cells and merges, styles, page setup, headers/footers. |
 | `wordx_preview` | Export through Microsoft Word (LibreOffice fallback), refresh fields including the TOC, rasterize selected pages to PNG screenshots. |
 | `wordx_export_pdf` | PDF export only, with page count. |
-| `wordx_verify_pdf` | Verify the exported PDF directly, without screenshots: page count/sizes, per-page text/fonts/images, expected strings, TOC page numbers against the DOCX outline, DOCX text coverage (stale-PDF detection) and section page sizes. Details can be limited to selected pages; costs far fewer tokens than images. |
+| `wordx_verify_pdf` | Verify the exported PDF directly, without screenshots: page count/sizes, per-page text/fonts/images, expected strings, TOC page numbers against the DOCX outline, DOCX text coverage (stale-PDF detection), section page sizes, **plus geometry checks by default** (body margins, alignment, line gaps, text overlap/overflow, table grids, image boxes). Details can be limited to selected pages; costs far fewer tokens than images. |
 
 Loading the bundled `wordx-docs` skill gives the agent the complete field reference and the recommended authoring/verification workflow.
 
