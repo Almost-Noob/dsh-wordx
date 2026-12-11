@@ -245,6 +245,22 @@ def verify_pdf(request: dict) -> dict:
     check_page_texts = page_texts if need_all_text else {number: page_texts[number] for number in selected}
     full_text = _compact(" ".join(check_page_texts[number] for number in sorted(check_page_texts)))
 
+    # --- geometry extraction -------------------------------------------------
+    layout_enabled = request.get("layout", True) is not False
+    layout_tolerance = float(request.get("layoutTolerancePt", 3.0))
+    geometries: dict[int, dict[str, Any]] = {}
+    if layout_enabled:
+        import pdf_layout
+
+        # Geometry is cheap compared with rendering; document-level table/image
+        # checks need every page, while a page-scoped request without a DOCX only
+        # needs the selected pages.
+        geometry_pages = list(range(1, total_pages + 1)) if docx_path_request else selected
+        geometries = {number: pdf_layout.inspect_page(reader.pages[number - 1]) for number in geometry_pages}
+    docx_sections: list[dict[str, Any]] = []
+    docx_table_count: int | None = None
+    docx_image_count: int | None = None
+
     # --- expectation checks -------------------------------------------------
     checks: dict[str, Any] = {}
     if isinstance(expect, list) and expect:
@@ -281,6 +297,9 @@ def verify_pdf(request: dict) -> dict:
             raise EngineError(f"DOCX not found: {docx_path}", "FILE_NOT_FOUND")
         docx = _read_docx_structure(docx_path)
         if docx is not None:
+            docx_sections = docx.get("sections", []) or []
+            docx_table_count = len(docx.get("tables", []) or [])
+            docx_image_count = len(docx.get("images", []) or [])
             missing_texts: list[str] = []
             compared = 0
             for paragraph in docx.get("paragraphs", []):
@@ -335,8 +354,41 @@ def verify_pdf(request: dict) -> dict:
             checks["toc"] = {
                 "entries": toc_results[:200],
                 "mismatches": toc_mismatches[:50],
-                "ok": not toc_mismatches and bool(toc_results),
+                "ok": not toc_mismatches,
             }
+
+    # --- layout geometry ----------------------------------------------------
+    if layout_enabled and geometries:
+        import pdf_layout
+
+        layout = pdf_layout.analyze_document(geometries, docx_sections, selected, layout_tolerance)
+        if docx_table_count is not None and layout["summary"]["tablesDetected"] != docx_table_count:
+            layout["issues"].append({
+                "page": 0, "kind": "tableCountMismatch", "severity": "warning",
+                "detail": (
+                    f"DOCX has {docx_table_count} table(s), PDF geometry detected "
+                    f"{layout['summary']['tablesDetected']}; borderless or heavily merged tables "
+                    "can be under-detected"
+                ),
+            })
+        if docx_image_count is not None and layout["summary"]["imagesDetected"] != docx_image_count:
+            layout["issues"].append({
+                "page": 0, "kind": "imageCountMismatch", "severity": "warning",
+                "detail": (
+                    f"DOCX has {docx_image_count} image(s), PDF geometry detected "
+                    f"{layout['summary']['imagesDetected']}"
+                ),
+            })
+        layout["ok"] = not any(issue["severity"] == "error" for issue in layout["issues"])
+        checks["layout"] = {
+            "ok": layout["ok"],
+            "issues": layout["issues"][:40],
+            "summary": layout["summary"],
+            "tolerancePt": layout_tolerance,
+        }
+        for info in page_infos:
+            if info["page"] in layout["pages"]:
+                info["layout"] = layout["pages"][info["page"]]
 
     # --- token comparison ---------------------------------------------------
     render_widths = request.get("tokenWidths") or [1200, 2400]

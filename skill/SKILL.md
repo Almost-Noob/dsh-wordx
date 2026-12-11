@@ -1,10 +1,10 @@
 ---
-description: "生成、读取、精确修改 Word .docx（字体/字号/标题大纲/段落排版/页眉页脚/目录/公式/表格/图片/分节），用 Word 渲染的 PDF 与逐页截图核对排版，并可直接解析 PDF 按页校验页数/页面尺寸/文本/字体/目录页码。写或改 Word 文档前先加载本技能。"
+description: "生成、读取、精确修改 Word .docx（字体/字号/标题大纲/段落排版/页眉页脚/目录/公式/表格/图片/分节）。核验优先用 PDF 文本+几何联合校验（页数/尺寸/文本/目录/页边距/对齐/行距/溢出/重叠/表格图片框），几何无法识别的视觉问题才用截图。写或改 Word 文档前先加载本技能。"
 ---
 
 # Word Forge（wordx-docs）
 
-用 `wordx_create` / `wordx_read` / `wordx_edit` / `wordx_preview` / `wordx_export_pdf` / `wordx_verify_pdf` 六个工具完成 Word 文档的编写与修改。文档由 python-docx + OOXML 直接生成，再由本机 Microsoft Word 渲染成 PDF 和逐页 PNG 供你检查。**排版视觉效果只有看图才算验证；内容、分页、目录、字体等结构正确性可以用 PDF 直接校验低成本确认。**
+用 `wordx_create` / `wordx_read` / `wordx_edit` / `wordx_preview` / `wordx_export_pdf` / `wordx_verify_pdf` 六个工具完成 Word 文档的编写与修改。文档由 python-docx + OOXML 直接生成，再由本机 Microsoft Word 渲染成 PDF。**核验优先级：先跑 PDF 文本+几何联合校验（最高优先级）；只有几何解析识别不了的视觉问题才用截图。**
 
 ## 工具速查
 
@@ -15,26 +15,27 @@ description: "生成、读取、精确修改 Word .docx（字体/字号/标题�
 | `wordx_edit` | 有序编辑：改字、改格式、插入、删除、表格、样式、页面、页眉页脚 | `path`、`operations`、`outputPath`、`dryRun` |
 | `wordx_preview` | Word 导出 PDF + 刷新目录/页码 + 逐页 PNG 截图 | `path`、`pages`、`width`（默认 1240）、`outDir`、`pdfPath` |
 | `wordx_export_pdf` | 只导出 PDF 并返回页数 | `path`、`pdfPath` |
-| `wordx_verify_pdf` | 直接解析 PDF：页数/尺寸/文本/字体/目录页码/DOCX 一致性，可按页 | `path`、`docx`、`pages`、`expect`、`expectScope`、`includeText` |
+| `wordx_verify_pdf` | **文本+几何联合校验**：页数/尺寸/文本/字体/目录页码/一致性 + 页边距/对齐/行距/溢出/重叠/表格网格/图片框；可按页 | `path`、`docx`、`pages`、`expect`、`expectScope`、`layout`（默认 true）、`includeText` |
 
 ## 必须遵循的工作流
 
 1. **新建**：`wordx_create` 写 spec。若文件已存在，先确认是否 `overwrite: true`。
-2. **导出与核验**：`wordx_preview` 导出 PDF（返回页数/截图路径）。然后按目的选择：
-   - **内容/结构**：页数、页面尺寸方向、文本是否齐全、目录页码、PDF 是否过期 → `wordx_verify_pdf`（很省 token，可用 `pages` 只看某几页）；
-   - **视觉版式**：字体、字号、行距、缩进、分页、表格/图片/公式外观 → `read_image` 逐页看 PNG；细节用 `width: 2400`。
-3. **看图**：对需要检查的 `page-NNN.png` 调用 `read_image`（至少首页、含表格/公式/图片的页、最后一页）。检查：标题层级与字号、正文行距与缩进、分页是否合理、表格是否溢出或错位、公式是否渲染残损、页眉页脚与页码、图片比例。
-4. **修复**：小改用 `wordx_edit`（保留既有格式）；大改可重新 `wordx_create` + `overwrite`。
-5. **复验**：再导出 PDF；结构用 `wordx_verify_pdf`、视觉再看相关页截图，直到一致。
-6. **交付**：把最终 `.docx` 路径（及需要时的 PDF）告诉用户；有 `present` 工具时用 `present` 呈现文件。
+2. **导出并做联合校验（最高优先）**：`wordx_preview` 导出 PDF，然后立刻 `wordx_verify_pdf path=... docx=...`。它同时跑：
+   - 文本解析：页数、页面尺寸、正文覆盖、目录页码、过期 PDF、字体名、图片数；
+   - 几何解析：页边距、行首对齐、首行缩进、行距、文本越界/重叠、表格网格、图片框。
+   **默认 `layout: true`，不要关掉。** 有 error 级几何问题先按提示修复，不要急着截图。
+3. **仅对几何盲区看图**：只有下列内容几何解析判断不了，才 `read_image` 相关页 PNG（细节页 `width: 2400`）：
+   颜色/字体形状与回退、公式外观、图片内容与清晰度、表格线样式、整体美观；或几何给出 warning 需要人眼确认。
+4. **修复**：小改用 `wordx_edit`；大改可重新 `wordx_create` + `overwrite`。
+5. **复验**：再导出 PDF → 先 `wordx_verify_pdf`，通过后只看受影响的几何盲区页。
+6. **交付**：给出最终 `.docx`（及需要时的 PDF）；有 `present` 工具时用 `present`。
 
 规则：
-- 不要仅凭 `wordx_create` 返回 ok 或 python-docx 能打开就断言排版正确；分页、字体回退、公式形态只有渲染后可见。
-- **只改了一页时优先按页核验**：`wordx_preview pages=[n]` 或 `wordx_verify_pdf pages=[n]`，避免整篇开销。
-- 目录（TOC）、`PAGE`/`NUMPAGES` 域在预览导出时由 Word 自动更新；LibreOffice 回退不会更新域（结果里 `engine` 为 `libreoffice` 时要说明）。
-- 不要声称"看起来正确"而没看截图；工具不可用（如没有 Word）时明确说明视觉验证未完成。
-- PDF 直接校验只能证明内容和结构，**不能**替代看图判断版式。
-- 修改现有文件前先 `wordx_read`，确认段落索引/表格索引后再编辑。
+- **顺序不可反**：先 PDF 文本+几何，后截图；不要一开始就整篇截图（token 高且分辨率有限）。
+- 只改一页时 `wordx_preview pages=[n]` / `wordx_verify_pdf pages=[n]`，避免整篇开销。
+- 几何检查是近似：文本宽度按字符估算、表格靠边框矩形识别（无边框表/大量合并可能少检，表现为 warning），分栏/文本框的阅读顺序不可靠。
+- 目录（TOC）、`PAGE`/`NUMPAGES` 域在导出时由 Word 更新；LibreOffice 回退不更新域。
+- 不要仅凭 `wordx_create` 返回 ok 就断言正确；修改现有文件前先 `wordx_read` 确认索引。
 
 ## 读取文档（wordx_read）
 
@@ -337,16 +338,23 @@ wordx_verify_pdf path="report.pdf" pages=[3] expect=["目标文字"]
 | 目录页码 | 用 DOCX 大纲标题匹配 PDF 目录点线，校验「标题→页码」指向正确页 |
 | DOCX 文本覆盖 | DOCX 正文段落是否都出现在 PDF 中 → **可发现导出后又改了 DOCX 的过期 PDF** |
 | 页面尺寸一致性 | DOCX 各节页面尺寸 vs PDF 实际页面 |
+| **几何：页边距/越界** | 正文实际左右边界 vs DOCX 页边距；文本/图片越出页面；表格超出页边距（warning） |
+| **几何：对齐/缩进/行距** | 每行左/中/右/满行分类、首行缩进检测、段内行距中位数与段落间距 |
+| **几何：重叠** | 多行文本块相互重叠（行距/段距异常） |
+| **几何：表格/图片** | 从边框矩形识别表格网格（行/列数，近似）与图片包围盒；与 DOCX 表格/图片数量比对（warning） |
 
 行为与参数：
-- `pages: [3]` 只决定「返回哪些页的详情」，**页数、页面尺寸、DOCX 文本覆盖、目录页码始终对整篇 PDF 校验**，不会因为只看一页而误报。
+- **`layout` 默认 `true`**：文本与几何同时校验，这是版式核验的最高优先级入口；`layoutTolerancePt` 控制边距/越界容差（默认 3pt）。
+- `pages: [3]` 只决定「返回哪些页的详情」；页数、页面尺寸、DOCX 文本覆盖、目录页码、**表格/图片计数与几何问题汇总**始终对整篇 PDF 校验，不会因为只看一页而误报。
 - `expect` 默认在选中页里找；`expectScope: "all"` 全文查找并返回命中页。
 - `includeText:false` 只返回检查结论（最小输出）；`maxCharsPerPage` 默认 800。
-- 返回 `detailPages`（详情页）、`checkedPages`（参与校验的页）、`failedChecks`（失败项）。
+- 返回 `detailPages`（详情页）、`checkedPages`（参与校验的页）、`failedChecks`（失败项）、`checks.layout`（issues/summary）。
 
-Token 对比（6 页演示文档实测估算）：PDF 全文校验 ≈2.2k、单页详情+全局校验 ≈1.0k、仅结论 ≈1.1k；同样内容看全页 1200px 截图 ≈15.7k、2400px ≈63k。**能不用图就不用图；决定版式时必须看图。**
+几何解析**能**自动发现：正文越过页边距、表格比正文区宽（warning）、行距/段距异常导致文本块重叠、表格网格与图片框位置。**不能**判断：颜色、字体形状/回退、公式外观、图片内容、表格线样式、整体美观——这些才用 `wordx_preview` + `read_image`（必要时 2400px）。
 
-限制：PDF 文本抽取对分栏/文本框/复杂表格可能乱序，公式通常抽不出可读文本（校验时会跳过公式段落）；它**不能**发现重叠、裁切、错误换行、字体形状、行距/缩进等视觉问题。
+Token 对比（6 页演示文档实测估算）：**文本+几何全量（includeText:false）≈1.8k**、单页详情+全局校验 ≈0.9k；同样内容看全页 1200px 截图 ≈15.7k、2400px ≈63k。几何检查本身几乎不增加 token，却覆盖了大部分硬版式问题。
+
+限制：PDF 文本抽取对分栏/文本框/复杂表格可能乱序，公式通常抽不出可读文本（校验时跳过公式段落）；几何宽度按字符估算（±几 pt），无边框/大量合并的表格可能少检（只报 warning）；分栏/文本框的阅读顺序不可靠。
 
 
 **失败排查**：
