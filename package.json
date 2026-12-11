@@ -1,9 +1,8 @@
 {
   "name": "dsh-wordx",
-  "version": "0.2.0",
-  "private": true,
+  "version": "0.3.0",
   "type": "module",
-  "description": "Word Forge for DeepSeek Harness: author, read, edit and verify .docx documents with precise typography, equations, tables and images; PDF/page-screenshot layout checks plus cheap direct-PDF verification.",
+  "description": "Word Forge for DeepSeek Harness: author, read, edit and verify .docx documents with precise typography, equations, tables and images; PDF/page-screenshot layout checks plus direct PDF text and geometry verification.",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
@@ -18,12 +17,35 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
-  "license": "MIT"
+  "license": "MIT",
+  "author": "Almost-Noob",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Almost-Noob/dsh-wordx.git"
+  },
+  "homepage": "https://github.com/Almost-Noob/dsh-wordx#readme",
+  "bugs": {
+    "url": "https://github.com/Almost-Noob/dsh-wordx/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "word",
+    "docx",
+    "pdf",
+    "document-automation",
+    "python-docx",
+    "omml",
+    "verify"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }
