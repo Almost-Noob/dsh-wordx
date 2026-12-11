@@ -297,6 +297,13 @@ wordx_export_pdf path="report.docx" pdfPath="out/report.pdf"
 
 PDF 供最终交付或用户查看。`engine` 为 `libreoffice` 时说明本机没有 Word，版式可能与 Word 有差异；为 `word` 时即真实 Word 渲染。
 
+**PDF 与截图的精度差别（重要）**：
+- PDF 与 PNG 同源：PNG 是由同一个 Word 导出的 PDF 栅格化而来，**分页、字体、字号、表格和公式位置完全一致**；两者不是两次独立验证。
+- PDF 是矢量、可无限放大的最终版式依据；截图是固定分辨率位图，会损失细节。实测：A4 页宽 600px≈73dpi、1200px≈145dpi、2400px≈290dpi（渲染宽度上限 3000≈363dpi）；0.25/0.5/0.75pt 三种细线在 600–2400px 截图里都表现为 1–2px 浅灰线，肉眼无法区分线宽；5pt 小字在 600px 下发糊、1200px 可读、2400px 才清晰。
+- 因此：**布局/分页/字体字号/表格/公式结构**用默认 1200px 截图核验即可；**细线线宽、极小字号、字距、上下标位置**等需要 `width: 2400`（必要时对该页单独重渲染并裁切）或直接请用户看 PDF；模型目前不能直接读 PDF（只有 PNG 可交给 `read_image`）。
+- 需要机器校验 PDF 内容（页数、页面尺寸、文本/关键字）时：页数已由 `wordx_preview` 返回；PDF 文本抽取当前未实现，正文与结构请用 `wordx_read` 校验。
+
+
 **失败排查**：
 - `NO_RENDERER`：本机没有 Word 和 LibreOffice，无法导出 PDF/截图；create/read/edit 仍可用，明确告知用户视觉验证未完成。
 - `RENDER_TIMEOUT`：Word 无响应或文档过大；可减少页数、重试。
