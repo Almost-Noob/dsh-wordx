@@ -180,32 +180,56 @@ def verify_pdf(request: dict) -> dict:
             raise EngineError(f"not a valid PDF (missing %PDF- header): {path}", "PDF_INVALID")
 
     reader = pypdf.PdfReader(str(path))
+    total_pages = len(reader.pages)
     pages_requested = request.get("pages")
     max_chars = int(request.get("maxCharsPerPage", 800))
     include_text = request.get("includeText", True) is not False
     selected: list[int]
     if isinstance(pages_requested, list) and pages_requested:
-        selected = sorted({int(page) for page in pages_requested if 1 <= int(page) <= len(reader.pages)})
+        selected = sorted({int(page) for page in pages_requested if 1 <= int(page) <= total_pages})
         if not selected:
             raise EngineError("no valid pages selected", "BAD_PAGES")
+        page_subset = True
     else:
-        selected = list(range(1, len(reader.pages) + 1))
+        selected = list(range(1, total_pages + 1))
+        page_subset = False
+
+    expect = request.get("expect") or []
+    expect_scope = request.get("expectScope")
+    if expect_scope not in ("all", "selected"):
+        # Page-scoped by default when the caller asked for specific pages.
+        expect_scope = "selected" if page_subset else "all"
+    docx_path_request = request.get("docx")
+    # Cross-document checks (DOCX text coverage, TOC page numbers) need the whole
+    # PDF text even when only a few pages are returned as details.
+    need_all_text = bool(docx_path_request) or (bool(expect) and expect_scope == "all") or not page_subset
+
+    # Page geometry is cheap for every page (mediabox only): report the whole
+    # document's size layout even for a single-page detail request.
+    all_sizes: dict[tuple[float, float], list[int]] = {}
+    for number, page in enumerate(reader.pages, start=1):
+        box = page.mediabox
+        key = (_cm(float(box.width)), _cm(float(box.height)))
+        all_sizes.setdefault(key, []).append(number)
+
+    page_texts: dict[int, str] = {}
+
+    def _extract_text(number: int) -> str:
+        text = reader.pages[number - 1].extract_text() or ""
+        return _normalize(text)
+
+    for number in range(1, total_pages + 1) if need_all_text else selected:
+        page_texts[number] = _extract_text(number)
+    for number in selected:
+        page_texts.setdefault(number, _extract_text(number))
 
     page_infos: list[dict[str, Any]] = []
-    page_texts: dict[int, str] = {}
-    distinct_sizes: dict[tuple[float, float], list[int]] = {}
     for number in selected:
         page = reader.pages[number - 1]
         box = page.mediabox
-        width_pt = float(box.width)
-        height_pt = float(box.height)
-        width_cm = _cm(width_pt)
-        height_cm = _cm(height_pt)
-        text = page.extract_text() or ""
-        normalized = _normalize(text)
-        page_texts[number] = normalized
-        key = (width_cm, height_cm)
-        distinct_sizes.setdefault(key, []).append(number)
+        width_cm = _cm(float(box.width))
+        height_cm = _cm(float(box.height))
+        normalized = page_texts[number]
         page_infos.append({
             "page": number,
             "widthCm": width_cm,
@@ -218,23 +242,24 @@ def verify_pdf(request: dict) -> dict:
             "imageCount": _page_image_count(page),
         })
 
-    full_text = _compact(" ".join(page_texts.values()))
+    check_page_texts = page_texts if need_all_text else {number: page_texts[number] for number in selected}
+    full_text = _compact(" ".join(check_page_texts[number] for number in sorted(check_page_texts)))
 
     # --- expectation checks -------------------------------------------------
     checks: dict[str, Any] = {}
-    expect = request.get("expect") or []
     if isinstance(expect, list) and expect:
+        scope_texts = check_page_texts if expect_scope == "all" else {number: page_texts[number] for number in selected}
         found: dict[str, list[int]] = {}
         missing: list[str] = []
         for needle in expect:
             needle_text = str(needle)
             needle_compact = _compact(needle_text)
-            matches = [number for number, text in page_texts.items() if needle_compact in _compact(text)]
+            matches = [number for number, text in scope_texts.items() if needle_compact in _compact(text)]
             if matches:
                 found[needle_text] = matches
             else:
                 missing.append(needle_text)
-        checks["expect"] = {"found": found, "missing": missing, "ok": not missing}
+        checks["expect"] = {"found": found, "missing": missing, "scope": expect_scope, "ok": not missing}
 
     expected_page_count = request.get("expectPageCount")
     if expected_page_count is not None:
@@ -282,7 +307,7 @@ def verify_pdf(request: dict) -> dict:
                 height = float(section.get("pageHeightCm", 0))
                 if width > 0 and height > 0:
                     docx_sizes.append((round(width, 1), round(height, 1)))
-            actual_sizes = {key: value for key, value in distinct_sizes.items()}
+            actual_sizes = {key: value for key, value in all_sizes.items()}
             size_ok = True
             matched: dict[str, list[int]] = {}
             for width, height in docx_sizes:
@@ -327,13 +352,19 @@ def verify_pdf(request: dict) -> dict:
             "tokensPerPage": estimate_image_tokens(width_px, height_px),
             "tokensAllPages": estimate_image_tokens(width_px, height_px) * len(page_infos),
         })
-    text_chars = sum(info["textChars"] for info in page_infos)
-    text_tokens = sum(estimate_tokens(info["textPreview"]) for info in page_infos)
+    returned_chars = sum(len(page_texts[number]) for number in selected)
+    returned_tokens = sum(
+        estimate_tokens(page_texts[number][:max_chars]) if include_text else 0
+        for number in selected
+    )
+    document_tokens = estimate_tokens(full_text) if need_all_text else None
     token_report = {
         "pdfText": {
-            "pages": len(page_infos),
-            "characters": text_chars,
-            "estimatedTokensAllPages": text_tokens,
+            "detailPages": len(page_infos),
+            "scope": "whole-document" if need_all_text else "selected-pages",
+            "characters": returned_chars,
+            "estimatedTokensReturned": returned_tokens,
+            "estimatedTokensAllPages": document_tokens if document_tokens is not None else returned_tokens,
         },
         "screenshots": image_estimates,
         "method": "text: 1/CJK char + 0.75/Latin word; images: 28px patch grid estimate",
@@ -344,8 +375,10 @@ def verify_pdf(request: dict) -> dict:
         "ok": not failed_checks,
         "path": str(path),
         "bytes": path.stat().st_size,
-        "pageCount": len(reader.pages),
-        "pageSizes": {f"{width}x{height}cm": numbers for (width, height), numbers in distinct_sizes.items()},
+        "pageCount": total_pages,
+        "detailPages": selected,
+        "checkedPages": sorted(check_page_texts),
+        "pageSizes": {f"{width}x{height}cm": numbers for (width, height), numbers in all_sizes.items()},
         "pages": page_infos,
         "checks": checks,
         "failedChecks": failed_checks,

@@ -131,6 +131,44 @@ class PdfVerifyTests(unittest.TestCase):
         self.assertIn("docxText", result["failedChecks"])
         self.assertGreaterEqual(result["checks"]["docxText"]["missingCount"], 1)
 
+    def test_page_subset_checks_whole_document(self) -> None:
+        """Detail pages can be a subset while cross-checks still use the whole PDF."""
+        result = verify_pdf({
+            "baseDir": str(REPO),
+            "path": str(self.pdf),
+            "docx": str(self.docx),
+            "pages": [3],
+        })
+        self.assertTrue(result["ok"], json.dumps(result["failedChecks"], ensure_ascii=False))
+        self.assertEqual(result["detailPages"], [3])
+        self.assertEqual(len(result["checkedPages"]), self.exported["pageCount"])
+        self.assertTrue(result["checks"]["docxText"]["ok"])
+        self.assertTrue(result["checks"]["toc"]["ok"])
+        # Whole-document page sizes stay visible even for a single-page detail.
+        self.assertIn("29.7x21.0cm", result["pageSizes"])
+        self.assertEqual(len(result["pages"]), 1)
+        self.assertLess(len(json.dumps(result, ensure_ascii=False)), 4000)
+
+    def test_page_scoped_expect(self) -> None:
+        page_scoped = verify_pdf({
+            "baseDir": str(REPO),
+            "path": str(self.pdf),
+            "pages": [3],
+            "expect": ["PDF 直接校验测试"],  # this text lives on page 1, not page 3
+        })
+        self.assertEqual(page_scoped["checks"]["expect"]["scope"], "selected")
+        self.assertFalse(page_scoped["checks"]["expect"]["ok"])
+        document_scope = verify_pdf({
+            "baseDir": str(REPO),
+            "path": str(self.pdf),
+            "pages": [3],
+            "expect": ["PDF 直接校验测试"],
+            "expectScope": "all",
+        })
+        self.assertEqual(document_scope["checks"]["expect"]["scope"], "all")
+        self.assertTrue(document_scope["checks"]["expect"]["ok"])
+        self.assertEqual(document_scope["checks"]["expect"]["found"]["PDF 直接校验测试"], [1])
+
     def test_missing_and_invalid_files(self) -> None:
         with self.assertRaises(EngineError) as context:
             verify_pdf({"baseDir": str(REPO), "path": str(OUT / "missing.pdf")})

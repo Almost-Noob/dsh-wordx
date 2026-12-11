@@ -35,7 +35,26 @@ $request = @'
 $request | & $py engine\word_engine.py verify
 ```
 
-参数：`includeText:false` 只返回检查结果（最小输出）；`maxCharsPerPage` 控制预览长度；`pages` 限定页；`expect`/`expectPageCount` 为断言；`tokenWidths` 控制截图 token 估算宽度。
+参数：`includeText:false` 只返回检查结果（最小输出）；`maxCharsPerPage` 控制预览长度；`pages` 限定**返回详情**的页；`expect`/`expectPageCount` 为断言；`tokenWidths` 控制截图 token 估算宽度。
+
+### 按页校验（2026-12 补充）
+
+- `pages: [3]`：只返回第 3 页的详情（文本/字体/图片/尺寸），**token 只按这些页计算**；`pageCount`、`pageSizes` 仍是整篇 PDF 的事实（能看到第 6 页横向页），不会因为只看一页而丢失。
+- 带 `docx` 的交叉检查（DOCX 文本覆盖、目录页码、页面尺寸一致性）**始终对整篇 PDF 做校验**，只是不返回其他页的详情，所以"单页详情 + 全局校验"不会误报。
+- `expect` 默认页面作用域：传了 `pages` 时只在选中页里找（适合"确认第 3 页包含 X"）；加 `expectScope:"all"` 则全文查找并返回命中页。
+- 返回字段：`detailPages`（返回详情的页）、`checkedPages`（参与校验的页）、`pages`（详情数组）。
+
+实测（能力演示 PDF）：
+
+| 请求 | token 估算（结果 JSON） |
+|---|---|
+| `pages:[3]`，仅 PDF | ≈0.6k |
+| `pages:[3]` + DOCX 交叉检查 | ≈1.0k |
+| `pages:[3,6]` + DOCX 交叉检查 | ≈1.2k |
+| 全 6 页 + DOCX 交叉检查 | ≈2.2k |
+| 单页 1200px 截图 | ≈2.6k（28px patch 估算） |
+| 单页 2400px 截图 | ≈10.5k |
+
 
 ## 实测（本机，能力演示文档 6 页，1937 个 PDF 文本字符）
 
