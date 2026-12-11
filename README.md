@@ -99,3 +99,57 @@ manifest, `files`, and `publishConfig.access: "public"`. After `npm login`, publ
 plugin manager / Plugins page. If the npm name is taken, publish under your npm scope.
 
 Word Forge is not affiliated with or endorsed by Microsoft or DeepSeek.
+
+---
+
+# Word Forge（中文说明）
+
+Word Forge 是 DeepSeek Harness 的 Word 文档插件：让 agent 直接生成、读取、修改 `.docx`，并通过 Word 渲染的 PDF 做**文本 + 几何联合校验**，只有几何解析识别不了的视觉问题才用截图。
+
+## 工具
+
+| 工具 | 作用 |
+|---|---|
+| `wordx_create` | 按 JSON 规格生成文档：主题、页面、样式、页眉页脚、段落/标题/列表/表格/图片/公式/目录/分节 |
+| `wordx_read` | 读结构：段落索引、样式、大纲、run 格式、表格合并、节、页眉页脚、图片、公式；或 Markdown/大纲/纯文本 |
+| `wordx_edit` | 按索引有序编辑：改文字/格式、插入块、删除、表格单元格/合并、样式、页面、页眉页脚 |
+| `wordx_preview` | Word 导出 PDF、刷新目录/页码域，按页渲染 PNG 截图 |
+| `wordx_export_pdf` | 只导出 PDF 并返回页数 |
+| `wordx_verify_pdf` | 直接解析 PDF：页数/尺寸/文本/字体/目录页码/一致性 + 页边距/对齐/行距/溢出/重叠/表格图片框；默认文本+几何一起跑，可按页 |
+
+## 核验优先级（插件自带技能 `wordx-docs` 强制规则）
+
+1. 先跑 `wordx_verify_pdf`（默认 `layout: true`）——文本与几何同时校验，最高优先级；
+2. 有几何 error 先修复，不要急着截图；
+3. 只有几何盲区（颜色、字体形状、公式外观、图片内容、整体美观）才 `wordx_preview` + `read_image`，细节页用 `width: 2400`。
+
+## 安装
+
+- DSH **Plugins → Add plugin** 输入 `dsh-wordx`（或 `@almost_noob/dsh-wordx`）；
+- 或 `plugin_manager`：`action: install_bundle`、`target: "dsh-wordx"`；
+- 也可从 GitHub：`target: "github:Almost-Noob/dsh-wordx"`。
+
+## 环境要求
+
+- Windows + Microsoft Word 2016+（PDF/截图用 Word COM；无 Word 时 LibreOffice 回退导出 PDF）；需要用户自己授权的 Office，不随插件分发。
+- Python 3.10+，含 `python-docx`、`lxml`、`Pillow`；默认使用 DSH 自带运行时。
+- `pypdf` 已 vendored 在 `engine/_vendor`（BSD-3-Clause），无需安装。
+
+## 测试
+
+```powershell
+$py = "C:\Users\<user>\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe"
+$env:PYTHONUTF8 = "1"
+& $py tests\test_engine.py      # 5
+& $py tests\test_read.py        # 26
+& $py tests\test_formula.py     # 61
+& $py tests\test_render.py      # 13（1 跳过）
+& $py tests\test_pdf_verify.py  # 8
+& $py tests\test_pdf_layout.py  # 7
+```
+
+## 许可证与声明
+
+MIT。第三方组件与许可证见 `THIRD_PARTY_NOTICES.md`；本项目与 Microsoft、DeepSeek 无隶属或背书关系。
+
+English documentation: [README.md](README.md)
