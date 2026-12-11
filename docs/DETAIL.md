@@ -21,16 +21,17 @@ Word Forge is a DeepSeek Harness plugin for authoring, reading and editing Micro
 
 **Edit (`wordx_edit`)** — ordered operations against the indices `wordx_read` reports: replace text across runs while keeping formatting, set or re-style paragraph text, apply paragraph/run formatting, insert new blocks before/after any paragraph, delete paragraphs or ranges, edit table cells, merge cells, add or change styles, change page setup and headers/footers, and set document properties. Saves in place atomically, or to another path.
 
-**Verify (`wordx_preview`, `wordx_export_pdf`)** — the engine exports through Microsoft Word automation: it refreshes fields (so the TOC and page numbers are final), computes the page count and writes a PDF. The same call rasterizes requested pages to PNG using the Windows PDF renderer. The agent then inspects those images, which is the only reliable way to confirm glyphs, spacing, page breaks and table layout.
+**Verify (`wordx_preview`, `wordx_export_pdf`, `wordx_verify_pdf`)** — the engine exports through Microsoft Word automation: it refreshes fields (so the TOC and page numbers are final), computes the page count and writes a PDF. `wordx_preview` rasterizes requested pages to PNG; the agent inspects those images, which is the only reliable way to confirm glyphs, spacing, page breaks and table layout. `wordx_verify_pdf` parses the same PDF directly and checks page count, page sizes, text presence, fonts, TOC page numbers, DOCX text coverage (catching a stale PDF) and section page sizes — at a fraction of the token cost, and optionally for selected pages only.
 
 ## Usage sketch
 
 ```text
-wordx_create  path="report.docx" spec={theme:"chinese-report", blocks:[...]}
-wordx_preview path="report.docx"              → PDF + page PNGs
-read_image    report.docx page-001.png …     → visual inspection
-wordx_edit    path="report.docx" operations=[{op:"replace", find:"初稿", replace:"正式稿"}]
-wordx_preview path="report.docx"              → confirm the change
+wordx_create   path="report.docx" spec={theme:"chinese-report", blocks:[...]}
+wordx_preview  path="report.docx"              → PDF + page PNGs
+wordx_verify_pdf path="report.pdf" docx="report.docx" pages=[3] expect=["三、公式"]
+read_image     report.docx page-003.png …      → visual inspection
+wordx_edit     path="report.docx" operations=[{op:"replace", find:"初稿", replace:"正式稿"}]
+wordx_preview  path="report.docx" pages=[3]    → confirm the change
 ```
 
 Loading the bundled `wordx-docs` skill gives the model the complete field reference, edit-operation shapes and this workflow.
@@ -39,12 +40,14 @@ Loading the bundled `wordx-docs` skill gives the model the complete field refere
 
 - **PDF and screenshots:** Microsoft Word 2016+ on Windows gives Word-faithful output. When Word is not installed the engine falls back to LibreOffice for PDF export and says so in the result; screenshots still use the built-in Windows PDF rasterizer.
 - **Python:** the plugin uses the Python interpreter bundled with the DeepSeek Harness runtime (`DSH_HOME/dsh-runtimes/.../python`). A custom interpreter can be configured with the `pythonPath` plugin option; it needs `python-docx`, `lxml` and `Pillow`.
+- **Direct PDF verification:** `pypdf` 7.3.1 is vendored in the package (BSD-3-Clause), so no extra installation is required.
 - **No network access and no package installation** happens at runtime.
 - Word automation is used read-only: documents are opened read-only, Word is hidden, and the exporter only closes Word instances it started itself.
 - Paragraph indices are a snapshot. Inserting or deleting blocks shifts later indices, so read the document again after structural edits.
 - Reading covers the main story, headers, footers and tables; tracked changes, comments, footnotes and content controls are not interpreted.
 - Equation support covers a practical LaTeX subset plus MathML/OMML; arbitrary LaTeX packages and macros are not supported.
+- Direct PDF verification checks content and structure only; it cannot judge spacing, clipping, line breaks, glyph shapes or line weights, and column/complex-table text may extract out of order.
 
 ## Verification
 
-The plugin was exercised end to end on this machine: created documents with Chinese/English typography, tables with merged cells and shading, images, equations, TOC and page numbers; exported them through Microsoft Word; rasterized the pages; and compared the screenshots against the intended layout. Engine tests cover create/read/edit/render and formula conversion.
+The plugin was exercised end to end on this machine: created documents with Chinese/English typography, tables with merged cells and shading, images, equations, TOC and page numbers; exported them through Microsoft Word; rasterized the pages and compared them against the intended layout; and parsed the exported PDFs to verify page count/sizes, text coverage, font embedding, TOC page numbers and stale-PDF detection. Engine tests cover create/read/edit/render, formula conversion and direct PDF verification (113 tests total).

@@ -35,6 +35,7 @@ function resolveSettings(config) {
     editTimeoutMs: Number.isSafeInteger(value.editTimeoutMs) ? value.editTimeoutMs : 240000,
     previewTimeoutMs: Number.isSafeInteger(value.previewTimeoutMs) ? value.previewTimeoutMs : 300000,
     readTimeoutMs: Number.isSafeInteger(value.readTimeoutMs) ? value.readTimeoutMs : 90000,
+    verifyTimeoutMs: Number.isSafeInteger(value.verifyTimeoutMs) ? value.verifyTimeoutMs : 120000,
   }
 }
 
@@ -165,7 +166,9 @@ async function runEngine(command, request, timeoutMs, signal) {
   } catch {
     // Fall through to the structured error below.
   }
-  if (outcome.code !== 0 || !parsed || parsed.ok !== true) {
+  // A verification command may legitimately return ok:false with failed checks
+  // (the PDF was parsed fine); only an engine error carries an `error` object.
+  if (outcome.code !== 0 || !parsed || (parsed.ok !== true && parsed.error !== undefined)) {
     throw engineError(command, stdout, stderr)
   }
   return parsed
@@ -270,6 +273,63 @@ function buildExportSummary(result) {
   return lines.join('\n')
 }
 
+function compactList(items, limit = 5) {
+  if (!Array.isArray(items) || items.length === 0) return ''
+  const shown = items.slice(0, limit).map(item => (typeof item === 'string' ? item : JSON.stringify(item)))
+  return `${shown.join('; ')}${items.length > limit ? ` … (+${items.length - limit})` : ''}`
+}
+
+function buildVerifySummary(result) {
+  const checks = result.checks && typeof result.checks === 'object' ? result.checks : {}
+  const failed = Array.isArray(result.failedChecks) ? result.failedChecks : []
+  const detail = Array.isArray(result.detailPages) ? result.detailPages : []
+  const checked = Array.isArray(result.checkedPages) ? result.checkedPages : []
+  const lines = [
+    `PDF verification: ${result.ok ? 'PASSED' : `FAILED (${failed.join(', ')})`}`,
+    `PDF: ${result.path}`,
+    `Pages: ${result.pageCount}; details for page(s): ${detail.join(', ') || 'none'}; checks used ${checked.length} page(s).`,
+  ]
+  if (result.pageSizes && typeof result.pageSizes === 'object') {
+    lines.push(`Page sizes: ${Object.entries(result.pageSizes).map(([size, pages]) => `${size} ×${pages.length}`).join(', ')}`)
+  }
+  const checkLines = []
+  if (checks.pageCount) {
+    checkLines.push(`page count ${checks.pageCount.ok ? 'OK' : 'MISMATCH'} (actual ${checks.pageCount.actual}, expected ${checks.pageCount.expected})`)
+  }
+  if (checks.expect) {
+    const foundCount = Object.keys(checks.expect.found || {}).length
+    const missingCount = Array.isArray(checks.expect.missing) ? checks.expect.missing.length : 0
+    checkLines.push(`expected text ${checks.expect.ok ? 'OK' : 'MISSING'} (${foundCount} found${missingCount ? `, ${missingCount} missing` : ''}; scope ${checks.expect.scope})`)
+  }
+  if (checks.toc) {
+    checkLines.push(`TOC page numbers ${checks.toc.ok ? 'OK' : 'MISMATCH'} (${(checks.toc.entries || []).length} entries)`)
+  }
+  if (checks.docxText) {
+    const missingCount = checks.docxText.missingCount || 0
+    checkLines.push(`DOCX text coverage ${checks.docxText.ok ? 'OK' : 'MISSING'} (${checks.docxText.comparedParagraphs} paragraphs${missingCount ? `, ${missingCount} missing` : ''})`)
+  }
+  if (checks.pageSizes) {
+    checkLines.push(`section page sizes ${checks.pageSizes.ok ? 'OK' : 'MISMATCH'}`)
+  }
+  if (checkLines.length > 0) lines.push(`Checks: ${checkLines.join('; ')}`)
+  const problems = []
+  if (checks.expect?.missing?.length) problems.push(`expected text missing: ${compactList(checks.expect.missing)}`)
+  if (checks.docxText?.missing?.length) problems.push(`DOCX text missing: ${compactList(checks.docxText.missing)}`)
+  if (checks.toc?.mismatches?.length) problems.push(`TOC mismatches: ${compactList(checks.toc.mismatches)}`)
+  if (problems.length > 0) lines.push(...problems)
+  const token = result.tokenEstimate
+  if (token?.pdfText) {
+    const screen = Array.isArray(token.screenshots) ? token.screenshots : []
+    lines.push(
+      `Token estimate: PDF text ≈${token.pdfText.estimatedTokensReturned} returned / ≈${token.pdfText.estimatedTokensAllPages} whole document`
+      + `${screen[0] ? ` vs screenshots ≈${screen[0].tokensAllPages} @${screen[0].widthPx}px` : ''}`
+      + `${screen[1] ? `, ≈${screen[1].tokensAllPages} @${screen[1].widthPx}px` : ''}.`,
+    )
+  }
+  lines.push('Note: this check verifies content and structure (page count/sizes, text, fonts, TOC numbers, stale PDF); it cannot judge visual layout. Use wordx_preview + read_image for that.')
+  return lines.join('\n')
+}
+
 const PATH_DESCRIPTION = 'Path of the .docx file, relative to the session working directory or absolute.'
 const PREVIEW_PARAMETERS = {
   path: { type: 'string', description: PATH_DESCRIPTION },
@@ -316,6 +376,30 @@ const EDIT_PARAMETERS = {
 const EXPORT_PARAMETERS = {
   path: { type: 'string', description: PATH_DESCRIPTION },
   pdfPath: { type: 'string', description: 'Optional explicit PDF output path; default is beside the document.' },
+}
+
+const PDF_PATH_DESCRIPTION = 'Path of the exported .pdf file, relative to the session working directory or absolute.'
+const VERIFY_PARAMETERS = {
+  path: { type: 'string', description: PDF_PATH_DESCRIPTION },
+  docx: {
+    type: 'string',
+    description: 'Optional source .docx. Enables DOCX text coverage (detects a stale PDF), TOC page-number checks and section page-size comparison.',
+  },
+  pages: {
+    type: 'array', items: { type: 'integer' },
+    description: 'One-based pages whose details (text/fonts/images) are returned; omit for all. Page count, page sizes and DOCX cross-checks always cover the whole PDF.',
+  },
+  expect: {
+    type: 'array', items: { type: 'string' },
+    description: 'Strings that must occur; the result reports the pages where each was found.',
+  },
+  expectScope: {
+    type: 'string', enum: ['selected', 'all'],
+    description: 'Where expect is searched: the selected pages (default when pages is given) or the whole document.',
+  },
+  expectPageCount: { type: 'integer', description: 'Assert the total PDF page count.' },
+  includeText: { type: 'boolean', description: 'Include per-page text previews; default true. Set false for a checks-only result.' },
+  maxCharsPerPage: { type: 'integer', description: 'Text preview characters per page; default 800.' },
 }
 
 /**
@@ -408,6 +492,19 @@ export function apply(ctx, config) {
     },
   })
 
+  ctx.tools.register({
+    name: `${TOOL_PREFIX}verify_pdf`,
+    description: 'Verify an exported PDF directly without rasterizing it: page count, page sizes/orientation, per-page text, fonts and images, expected strings, TOC page numbers against the DOCX outline, DOCX text coverage (detects a stale PDF) and section page-size consistency. '
+      + 'Details can be limited to selected pages while cross-checks stay whole-document. Costs far fewer tokens than screenshots, but checks content/structure only — use wordx_preview + read_image for visual layout.',
+    parameters: { type: 'object', additionalProperties: false, properties: VERIFY_PARAMETERS, required: ['path'] },
+    output: { schema: { type: 'string' }, render: (_args, value) => textResult(value) },
+    async execute(args, exec) {
+      const baseDir = await baseDirFor(exec)
+      const result = await runEngine('verify', { baseDir, ...args }, settings.verifyTimeoutMs, exec.signal)
+      return buildVerifySummary(result)
+    },
+  })
+
   ctx.inject(['skills'], skillCtx => {
     try {
       const raw = readFileSync(SKILL_PATH, 'utf8')
@@ -431,7 +528,7 @@ export function apply(ctx, config) {
         path: SKILL_PATH,
         resourceBase: { kind: 'directory', path: SKILL_DIR.replace(/\/$/, '') },
         invocation: { modelInvocable: true, userInvocable: true },
-        metadata: { plugin: 'dsh-wordx', tools: ['wordx_create', 'wordx_read', 'wordx_edit', 'wordx_preview', 'wordx_export_pdf'] },
+        metadata: { plugin: 'dsh-wordx', tools: ['wordx_create', 'wordx_read', 'wordx_edit', 'wordx_preview', 'wordx_export_pdf', 'wordx_verify_pdf'] },
       })
       skillCtx.logger.info(`wordx: registered skill ${SKILL_NAME}`)
     } catch (error) {

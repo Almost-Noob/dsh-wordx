@@ -1,10 +1,10 @@
 ---
-description: "生成、读取、精确修改 Word .docx（字体/字号/标题大纲/段落排版/页眉页脚/目录/公式/表格/图片/分节），并用 Word 渲染的 PDF 与逐页截图核对真实排版。写或改 Word 文档前先加载本技能。"
+description: "生成、读取、精确修改 Word .docx（字体/字号/标题大纲/段落排版/页眉页脚/目录/公式/表格/图片/分节），用 Word 渲染的 PDF 与逐页截图核对排版，并可直接解析 PDF 按页校验页数/页面尺寸/文本/字体/目录页码。写或改 Word 文档前先加载本技能。"
 ---
 
 # Word Forge（wordx-docs）
 
-用 `wordx_create` / `wordx_read` / `wordx_edit` / `wordx_preview` / `wordx_export_pdf` 五个工具完成 Word 文档的编写与修改。文档由 python-docx + OOXML 直接生成，再由本机 Microsoft Word 渲染成 PDF 和逐页 PNG 供你检查——**只有看过截图，才能宣称排版正确**。
+用 `wordx_create` / `wordx_read` / `wordx_edit` / `wordx_preview` / `wordx_export_pdf` / `wordx_verify_pdf` 六个工具完成 Word 文档的编写与修改。文档由 python-docx + OOXML 直接生成，再由本机 Microsoft Word 渲染成 PDF 和逐页 PNG 供你检查。**排版视觉效果只有看图才算验证；内容、分页、目录、字体等结构正确性可以用 PDF 直接校验低成本确认。**
 
 ## 工具速查
 
@@ -15,20 +15,25 @@ description: "生成、读取、精确修改 Word .docx（字体/字号/标题�
 | `wordx_edit` | 有序编辑：改字、改格式、插入、删除、表格、样式、页面、页眉页脚 | `path`、`operations`、`outputPath`、`dryRun` |
 | `wordx_preview` | Word 导出 PDF + 刷新目录/页码 + 逐页 PNG 截图 | `path`、`pages`、`width`（默认 1240）、`outDir`、`pdfPath` |
 | `wordx_export_pdf` | 只导出 PDF 并返回页数 | `path`、`pdfPath` |
+| `wordx_verify_pdf` | 直接解析 PDF：页数/尺寸/文本/字体/目录页码/DOCX 一致性，可按页 | `path`、`docx`、`pages`、`expect`、`expectScope`、`includeText` |
 
 ## 必须遵循的工作流
 
 1. **新建**：`wordx_create` 写 spec。若文件已存在，先确认是否 `overwrite: true`。
-2. **核验**：`wordx_preview`。它返回 PDF 路径、页数、每页 PNG 路径。
-3. **看图**：对返回的每一张 `page-NNN.png` 调用 `read_image`（至少首页、含表格/公式/图片的页、最后一页）。检查：标题层级与字号、正文行距与缩进、分页是否合理、表格是否溢出或错位、公式是否渲染残损、页眉页脚与页码、图片比例。
+2. **导出与核验**：`wordx_preview` 导出 PDF（返回页数/截图路径）。然后按目的选择：
+   - **内容/结构**：页数、页面尺寸方向、文本是否齐全、目录页码、PDF 是否过期 → `wordx_verify_pdf`（很省 token，可用 `pages` 只看某几页）；
+   - **视觉版式**：字体、字号、行距、缩进、分页、表格/图片/公式外观 → `read_image` 逐页看 PNG；细节用 `width: 2400`。
+3. **看图**：对需要检查的 `page-NNN.png` 调用 `read_image`（至少首页、含表格/公式/图片的页、最后一页）。检查：标题层级与字号、正文行距与缩进、分页是否合理、表格是否溢出或错位、公式是否渲染残损、页眉页脚与页码、图片比例。
 4. **修复**：小改用 `wordx_edit`（保留既有格式）；大改可重新 `wordx_create` + `overwrite`。
-5. **复验**：再次 `wordx_preview`，直到截图与要求一致。
+5. **复验**：再导出 PDF；结构用 `wordx_verify_pdf`、视觉再看相关页截图，直到一致。
 6. **交付**：把最终 `.docx` 路径（及需要时的 PDF）告诉用户；有 `present` 工具时用 `present` 呈现文件。
 
 规则：
 - 不要仅凭 `wordx_create` 返回 ok 或 python-docx 能打开就断言排版正确；分页、字体回退、公式形态只有渲染后可见。
+- **只改了一页时优先按页核验**：`wordx_preview pages=[n]` 或 `wordx_verify_pdf pages=[n]`，避免整篇开销。
 - 目录（TOC）、`PAGE`/`NUMPAGES` 域在预览导出时由 Word 自动更新；LibreOffice 回退不会更新域（结果里 `engine` 为 `libreoffice` 时要说明）。
 - 不要声称"看起来正确"而没看截图；工具不可用（如没有 Word）时明确说明视觉验证未完成。
+- PDF 直接校验只能证明内容和结构，**不能**替代看图判断版式。
 - 修改现有文件前先 `wordx_read`，确认段落索引/表格索引后再编辑。
 
 ## 读取文档（wordx_read）
@@ -300,13 +305,56 @@ PDF 供最终交付或用户查看。`engine` 为 `libreoffice` 时说明本机�
 **PDF 与截图的精度差别（重要）**：
 - PDF 与 PNG 同源：PNG 是由同一个 Word 导出的 PDF 栅格化而来，**分页、字体、字号、表格和公式位置完全一致**；两者不是两次独立验证。
 - PDF 是矢量、可无限放大的最终版式依据；截图是固定分辨率位图，会损失细节。实测：A4 页宽 600px≈73dpi、1200px≈145dpi、2400px≈290dpi（渲染宽度上限 3000≈363dpi）；0.25/0.5/0.75pt 三种细线在 600–2400px 截图里都表现为 1–2px 浅灰线，肉眼无法区分线宽；5pt 小字在 600px 下发糊、1200px 可读、2400px 才清晰。
-- 因此：**布局/分页/字体字号/表格/公式结构**用默认 1200px 截图核验即可；**细线线宽、极小字号、字距、上下标位置**等需要 `width: 2400`（必要时对该页单独重渲染并裁切）或直接请用户看 PDF；模型目前不能直接读 PDF（只有 PNG 可交给 `read_image`）。
-- 需要机器校验 PDF 内容（页数、页面尺寸、文本/关键字）时：页数已由 `wordx_preview` 返回；PDF 文本抽取当前未实现，正文与结构请用 `wordx_read` 校验。
+- 因此：**布局/分页/字体字号/表格/公式结构**用默认 1200px 截图核验即可；**细线线宽、极小字号、字距、上下标位置**等需要 `width: 2400`（必要时对该页单独重渲染并裁切）或直接请用户看 PDF。
+- 内容/结构类检查优先用 `wordx_verify_pdf`：它直接解析 PDF，比截图省约 7–28 倍 token，并且能按页返回详情。
+
+## PDF 直接校验（wordx_verify_pdf）
+
+前提：先用 `wordx_preview` 或 `wordx_export_pdf` 把 .docx 导出为 PDF（Word 会刷新目录与页码域）。然后：
+
+```text
+# 全文结构校验（最常用）：页数/尺寸/目录页码/正文覆盖/过期 PDF
+wordx_verify_pdf path="report.pdf" docx="report.docx" expect=["第一章 概述"] expectPageCount=6
+
+# 只校验第 3 页详情（内容/字体/尺寸），但交叉检查仍针对整篇
+wordx_verify_pdf path="report.pdf" docx="report.docx" pages=[3] expect=["三、公式"]
+
+# 只要结论、不返回文本（最省 token）
+wordx_verify_pdf path="report.pdf" docx="report.docx" includeText=false
+
+# 检查某页是否包含某段文字（expect 默认页作用域；全文找加 expectScope:"all"）
+wordx_verify_pdf path="report.pdf" pages=[3] expect=["目标文字"]
+```
+
+| 检查 | 返回内容 |
+|---|---|
+| 页数 | `pageCount`；可传 `expectPageCount` 断言 |
+| 页面尺寸/方向 | 每个尺寸对应的页码（含横向分节页），可与 DOCX 各节比对 |
+| 每页文本 | 每页抽取文本、字符数、`textPreview`（可截断） |
+| 字体 | 每页 `fonts`（含子集名，如 `SimSun`），可发现字体回退 |
+| 图片 | 每页 `imageCount` |
+| 期望文本 | `expect` → 命中页 `found` / 缺失 `missing` |
+| 目录页码 | 用 DOCX 大纲标题匹配 PDF 目录点线，校验「标题→页码」指向正确页 |
+| DOCX 文本覆盖 | DOCX 正文段落是否都出现在 PDF 中 → **可发现导出后又改了 DOCX 的过期 PDF** |
+| 页面尺寸一致性 | DOCX 各节页面尺寸 vs PDF 实际页面 |
+
+行为与参数：
+- `pages: [3]` 只决定「返回哪些页的详情」，**页数、页面尺寸、DOCX 文本覆盖、目录页码始终对整篇 PDF 校验**，不会因为只看一页而误报。
+- `expect` 默认在选中页里找；`expectScope: "all"` 全文查找并返回命中页。
+- `includeText:false` 只返回检查结论（最小输出）；`maxCharsPerPage` 默认 800。
+- 返回 `detailPages`（详情页）、`checkedPages`（参与校验的页）、`failedChecks`（失败项）。
+
+Token 对比（6 页演示文档实测估算）：PDF 全文校验 ≈2.2k、单页详情+全局校验 ≈1.0k、仅结论 ≈1.1k；同样内容看全页 1200px 截图 ≈15.7k、2400px ≈63k。**能不用图就不用图；决定版式时必须看图。**
+
+限制：PDF 文本抽取对分栏/文本框/复杂表格可能乱序，公式通常抽不出可读文本（校验时会跳过公式段落）；它**不能**发现重叠、裁切、错误换行、字体形状、行距/缩进等视觉问题。
 
 
 **失败排查**：
 - `NO_RENDERER`：本机没有 Word 和 LibreOffice，无法导出 PDF/截图；create/read/edit 仍可用，明确告知用户视觉验证未完成。
 - `RENDER_TIMEOUT`：Word 无响应或文档过大；可减少页数、重试。
+- `PDF_INVALID` / `NOT_PDF`：路径不是有效 PDF；重新导出。
+- `BAD_PAGES`：`pages` 全部越界；先用 `wordx_preview` 确认页数。
+- `PDF_PARSER_UNAVAILABLE`：PDF 解析依赖缺失（正常安装包已内置 pypdf；出现时报告环境异常）。
 - `UNSUPPORTED_LATEX` / `MATHML_UNAVAILABLE`：公式写法超出子集；改用受支持语法或 MathML/OMML（MathML 需要本机 Office 的 MML2OMML.XSL）。
 - `FILE_EXISTS`：create 目标已存在；确认后 `overwrite: true`。
 - `TARGET_NOT_FOUND`：索引/文字定位失败；重新 `wordx_read` 确认。
@@ -348,8 +396,9 @@ PDF 供最终交付或用户查看。`engine` 为 `libreoffice` 时说明本机�
 
 1. `wordx_read path="报告.docx" format="json"` → 找目标段落 `index`。
 2. `wordx_edit path="报告.docx" operations=[{"op":"replace","find":"初稿","replace":"正式稿"},{"op":"set_paragraph_format","target":{"paragraph":6},"format":{"align":"justify"}}]`
-3. `wordx_preview` + `read_image` 检查改动页。
-4. 如需恢复原稿，编辑前先复制或使用 `outputPath`。
+3. 重新导出 PDF：`wordx_preview path="报告.docx"`（或 `wordx_export_pdf`）。
+4. **按页核验**：结构用 `wordx_verify_pdf path="报告.pdf" docx="报告.docx" pages=[改动页]`；版式则 `read_image` 看该页 PNG（必要时 `width: 2400`）。改动跨多页或改了目录/样式时，再跑一次全文 `wordx_verify_pdf`。
+5. 如需恢复原稿，编辑前先复制或使用 `outputPath`。
 
 ## 限制
 
@@ -359,3 +408,4 @@ PDF 供最终交付或用户查看。`engine` 为 `libreoffice` 时说明本机�
 - 表格不支持嵌套表格写入；单元格内可用富文本但块结构有限。
 - 公式为 LaTeX 子集 + MathML/OMML；不支持 align 等 LaTeX 环境，复杂公式用 MathML/OMML。
 - 阅读不解释修订和批注；`stats.pageCount` 可能过时，以预览页数为准。
+- `wordx_verify_pdf` 只证明内容/结构正确：分栏、文本框、复杂表格的 PDF 文本可能乱序，公式通常抽不出文本；它看不到重叠、裁切、行距、字体形状等视觉问题，也不能判断线宽/字距。
