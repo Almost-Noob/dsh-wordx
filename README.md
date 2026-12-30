@@ -17,6 +17,7 @@ Loading the bundled `wordx-docs` skill gives the agent the complete field refere
 
 ## Requirements
 
+- DeepSeek Harness `^0.4.0-rc.2` (verified on DSH 0.4.0-rc.2). This range is declared in `engines.dsh`; Plugin Manager refuses to load the plugin on incompatible DSH versions and shows the required range instead of crashing.
 - Windows with Microsoft Word 2016 or newer for faithful PDF export (the only renderer guaranteed to match Word layout). LibreOffice is used as a fallback for PDF export when Word is missing, but page breaks and fonts can differ.
 - A Python 3.10+ interpreter with `python-docx`, `lxml` and `Pillow`. By default the plugin uses the Python interpreter bundled with the DeepSeek Harness runtime and finds it through `DSH_HOME`; set the `pythonPath` plugin option to override.
 - PowerShell 5.1 (`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`) for the Word COM export and the built-in Windows PDF rasterizer.
@@ -131,6 +132,7 @@ Word Forge 是 DeepSeek Harness 的 Word 文档插件：让 agent 直接生成�
 
 ## 环境要求
 
+- DeepSeek Harness `^0.4.0-rc.2`（已在 DSH 0.4.0-rc.2 实测）。版本范围声明在 `package.json` 的 `engines.dsh` 中；在不兼容的 DSH 版本上，插件管理器会拒绝加载并显示所需版本范围（类似“此插件与当前 DSH 版本不兼容”提示），而不是运行后崩溃。
 - Windows + Microsoft Word 2016+（PDF/截图用 Word COM；无 Word 时 LibreOffice 回退导出 PDF）；需要用户自己授权的 Office，不随插件分发。
 - Python 3.10+，含 `python-docx`、`lxml`、`Pillow`；默认使用 DSH 自带运行时。
 - `pypdf` 已 vendored 在 `engine/_vendor`（BSD-3-Clause），无需安装。
